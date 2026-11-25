@@ -1,12 +1,13 @@
 # dsh-gitbash-preset · 让 Windows 上的极简模式用上 Git Bash
 
-> **English**: A DeepSeek Harness plugin that installs a "minimal (Git Bash)" agent preset, so on Windows the minimal mode's command tool runs Git for Windows bash instead of PowerShell.
+> **English**: A DeepSeek Harness plugin that declares a "minimal (Git Bash)" agent preset, so on Windows the minimal mode's command tool runs Git for Windows bash instead of PowerShell.
 
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows-0078D4.svg)
 ![Node](https://img.shields.io/badge/node-%E2%89%A520-339933.svg)
 [![DSH Plugin](https://img.shields.io/badge/DSH-plugin-4f46e5.svg)](https://github.com/liceses/awesome-dsh-plugin)
-![Version](https://img.shields.io/badge/version-0.1.3-6b7280.svg)
+![Version](https://img.shields.io/badge/version-0.2.0-6b7280.svg)
+![DSH](https://img.shields.io/badge/DSH-%E2%89%A50.2.2--rc.3-4D6BFE.svg)
 
 DSH 的**极简模式**在 Windows 上不会给你 bash —— 官方按平台分叉，win32 那一支挂的是**持久 PowerShell**。
 这个插件交付一个预设变体「**极简模式 (Git Bash)**」：persona 与 `str_replace_editor` 跟官方极简模式**逐字一致**，
@@ -15,12 +16,14 @@ DSH 的**极简模式**在 Windows 上不会给你 bash —— 官方按平台�
 一句话：**Windows 上想要一个写 bash 的极简模式，装它。**
 
 > [!IMPORTANT]
-> **先看版本边界再动手。** 本插件用的是 DSH 早期的「用户预设目录」机制；在本次勘察所用的
-> DSH `0.1.7-rc.2` 上，官方已把预设换成 bundle 声明行，**那个目录已不再被读取**。
-> 详情与出处见 [已知限制 → DSH 版本边界](#limits-version)。旧版本上是否可用，**未在本机验证**。
+> **`0.2.0` 换了安装机制。** DSH 已经把「用户预设目录」换成 bundle 声明行 ——
+> `${DSH_HOME}/.agent-presets/<id>/` 目录**不再被任何代码读取**。`0.2.0` 起本插件不再复制文件，
+> 而是由自己那一行 Loader 调用 `ctx.agentPresets.register()` 声明预设，因此支持 **DSH ≥ `0.2.2-rc.3`**。
+> 从 `0.1.x` 升级的人请看 [升级路径](#limits-upgrade)：旧的目录可以直接删掉。
 
 ![插件管理页里的 @icelily/dsh-gitbash-preset](docs/screenshots/plugin-page.png)
-*本机实拍：插件**装上了、组件「运行中」**，但这一页上**没有出现可选的预设卡片** —— 这正是上面那条版本边界的现场表现。*
+*本机实拍（`0.1.x` 时期）：插件装上、组件「运行中」，但选择器里**没有预设卡片** ——
+这正是 `0.2.0` 修掉的版本边界（目录预设无人读取）。*
 
 ---
 
@@ -89,71 +92,69 @@ DSH 自带的极简模式是**按平台分叉**的（源码出处：`@deepseek-a
 dsh plugin --profile web add @icelily/dsh-gitbash-preset
 ```
 
-装完 **重启 DSH**（插件行在启动时装配，重启时才会把预设文件写进用户预设根）。
+装完 **重启 DSH**（插件行在启动时装配，声明才会进入预设注册表）。
 
 > **注意包名**：安装命令必须用**包名** `@icelily/dsh-gitbash-preset`，
 > 不能写仓库名 `dsh-gitbash-preset` —— 后者在 npm 上不是这个包，会装失败。
+> 从本地目录装也可以：`dsh plugin --profile <profile> add <包目录的绝对路径>`。
 
 然后：**新建会话 → 选「极简模式 (Git Bash)」→ 把会话沙箱切到「完全访问」**，
 之后所有 `bash` 调用直接走 Git Bash。想留在 workspace-write 也可以，让模型在第一次调用失败后
 按提示用 `sandbox_permissions: "danger-full-access"` + justification 单次升级（走正常审批流程）。
-
-> ⚠️ **先读 [已知限制](#limits)。** 本插件依赖的用户预设目录在当前 DSH 上已不再被读取，
-> 装完**可能选不到这个预设**（[出处与核对方式](#limits-version)）。
 
 ---
 
 <a id="preset"></a>
 ## 装完之后你得到什么
 
-预设文件被复制到 `${DSH_HOME:-~/.dsh}/.agent-presets/minimal-gitbash/`（`lib/index.js:32-37`），
-一共三个文件加一份测试。下面是**仓库里真实的内容**（不是示意）。
+**一个声明，不是一堆文件。** 从 `0.2.0` 起预设由 `lib/index.js` 的 `presetDefinition()` 构造，交给
+`ctx.agentPresets.register()`；DSH 把它挂成预设注册表里的一行，选择器按 `order` 排序展示。
+下面是**仓库里真实的内容**（节选自 [`lib/index.js`](lib/index.js)）：
 
-[`agent-presets/minimal-gitbash/preset.yml`](agent-presets/minimal-gitbash/preset.yml) —— 预设的显示信息：
-
-```yaml
-name: 极简模式 (Git Bash)
-description: 极简模式的 Windows 变体：bash 调用映射到 Git for Windows 的 bash（MSYS），需在"完全访问"沙箱模式或经 sandbox_permissions 单次升级后使用。
-order: 6
+```js
+{
+  id: 'minimal-gitbash',
+  name: '极简模式 (Git Bash)',
+  description: '极简模式的 Windows 变体：…',
+  order: 6,                       // 排在官方四个预设之后
+  plugins: [ /* 三条：persona / gitbash-shell / filesystem */ ],
+}
 ```
 
 > `order: 6` 排在官方四个预设之后（`standard` 标准模式=1 / `ptc` PTC 模式=2 /
 > `minimal` 极简模式=3 / `cordis` 创造模式=4；顺序取自 `@deepseek-ai/dsh-web-app` 的 `presets/*.patch.yml`）。
 
-[`agent-presets/minimal-gitbash/agent.cordis.yml`](agent-presets/minimal-gitbash/agent.cordis.yml) —— 预设挂的三个组：
+三条预设行 —— persona、shell 组、文件组：
 
-```yaml
-- id: persona                       # ① 与官方 minimal 逐字相同的一句话 persona
-  name: '@deepseek-ai/dsh-persona'
-  config:
-    prefix: You are a helpful software engineer assistant.
-    complete: true                  # 这段话就是完整系统提示，后面的装配监听器加不进字
-    includeRuntimeContext: false    # 也不注入运行时上下文快照
+```js
+{ id: 'persona',                      // ① 与官方 minimal 逐字相同的一句话 persona
+  name: '@deepseek-ai/dsh-persona',
+  config: { prefix: 'You are a helpful software engineer assistant.',
+            complete: true,           // 这段话就是完整系统提示，后面的装配监听器加不进字
+            includeRuntimeContext: false } },   // 也不注入运行时上下文快照
 
-- id: gitbash-shell                 # ② 会话内的 shell 服务 + bash 工具
-  name: cordis:group
-  group: true
-  disabled: !!js process.platform !== 'win32'   # ← 非 Windows 直接禁用
-  isolate: { shell: true }          # entry-local realm：只在本预设内顶替 shell 服务
-  config:
-    - id: gitbash-executor
-      name: ./gitbash-executor.mjs  # 相对名：从预设目录加载（见「已知限制」）
-      config: { timeoutMs: 120000, maxTimeoutMs: 600000, maxOutputBytes: 64000, maxSpillBytes: 67108864, graceMs: 3000 }
-    - id: tool-bash
-      name: '@deepseek-ai/dsh-tool-bash'
-      config: { enableRunInBackground: false }
+{ id: 'gitbash-shell',                // ② 会话内的 shell 服务 + bash 工具
+  name: 'cordis:group', group: true,
+  isolate: { shell: true },           // entry-local realm：只在本预设内顶替 shell 服务
+  disabled: platform !== 'win32',     // 非 Windows 直接禁用
+  config: [
+    { id: 'gitbash-executor',
+      name: '@icelily/dsh-gitbash-preset/executor',   // 包内子路径，从 profile base 解析
+      config: { timeoutMs: 120000, maxTimeoutMs: 600000, maxOutputBytes: 64000,
+                maxSpillBytes: 67108864, graceMs: 3000 } },
+    { id: 'tool-bash', name: '@deepseek-ai/dsh-tool-bash',
+      config: { enableRunInBackground: false } },
+  ] },
 
-- id: filesystem                    # ③ 文件工具（与官方极简模式一致）
-  name: cordis:group
-  group: true
-  isolate: { fs: true }
-  config:
-    - id: fs-local
-      name: '@deepseek-ai/dsh-fs-local'
-      config: { cwd: !!js process.env.DSH_CWD ?? process.cwd() }
-    - id: str-replace-editor
-      name: '@deepseek-ai/dsh-tool-str-replace-editor'
-      config: { maxOutputChars: 16000 }
+{ id: 'filesystem',                   // ③ 文件工具（与官方极简模式一致）
+  name: 'cordis:group', group: true,
+  isolate: { fs: true },
+  config: [
+    { id: 'fs-local', name: '@deepseek-ai/dsh-fs-local',
+      config: { cwd: workspace ?? process.cwd() } },
+    { id: 'str-replace-editor', name: '@deepseek-ai/dsh-tool-str-replace-editor',
+      config: { maxOutputChars: 16000 } },
+  ] }
 ```
 
 **模型看到的能力面因此只有两个工具**：`bash` 与 `str_replace_editor`；没有 pwsh 工具，
@@ -207,14 +208,14 @@ order: 6
 
 | 环节 | 说明 | 出处 |
 | --- | --- | --- |
-| 装配点 | `cordis.patch.yml` 往 web profile 的插件名单里 `insert` 一行 `dsh-gitbash-preset`；启动时它只做一件事：把包内预设复制到用户预设根 | `cordis.patch.yml:11-13`、`lib/index.js:49-73` |
-| 幂等安装 | 三个文件都在且没配 `force` → 只打一行日志返回；还会**逐字节**比对包内与已装文件，不一致时提示 `set force: true` | `lib/index.js:52-63` |
-| 服务顶替 | 预设的 `gitbash-shell` 组 `isolate: { shell: true }`，在 entry-local realm 内 `ctx.provide('shell', executor)` —— 只在本预设内生效，不碰宿主的执行器 | `agent.cordis.yml:31-47`、`gitbash-executor.mjs:346` |
-| 命令执行 | 每次调用 `subprocess.spawn([shellPath, '-c', command])`；固定注入 `NO_COLOR=1` / `TERM=dumb` / `PAGER=cat` / `GIT_PAGER=cat`，避免交互式分页器把输出卡住 | `gitbash-executor.mjs:38-43`、`:213-224` |
+| 装配点 | `cordis.patch.yml` 往 profile 的插件名单里 `insert` 一行 `dsh-gitbash-preset`；该行 `apply()` 构造预设声明并 `ctx.agentPresets.register()` | `cordis.patch.yml:14-16`、`lib/index.js:146-172` |
+| 声明解析 | 子行从 **profile base**（`${DSH_HOME}/profiles/<profile>/`）解析模块名；`@deepseek-ai/*` 由 profile 的 node_modules 垫层提供，执行器走本包 `exports["./executor"]` | `dsh-app-boot` 的 `ctx.baseUrl`、`dsh-agent-preset-registry` 的 `mountPreset()` |
+| 服务顶替 | 预设的 `gitbash-shell` 组 `isolate: { shell: true }`，在 entry-local realm 内 `ctx.provide('shell', executor)` —— 只在本预设内生效，不碰宿主的执行器；realm 外发布服务会被挂载审计拒绝 | `lib/index.js:44-72`、`lib/gitbash-executor.mjs:346` |
+| 命令执行 | 每次调用 `subprocess.spawn([shellPath, '-c', command])`；固定注入 `NO_COLOR=1` / `TERM=dumb` / `PAGER=cat` / `GIT_PAGER=cat`，避免交互式分页器把输出卡住 | `lib/gitbash-executor.mjs:38-43`、`:213-224` |
 
 ### Git Bash 怎么找到的
 
-`detectShellPath()` 按顺序取第一个**存在**的候选（`gitbash-executor.mjs:83-117`）：
+`detectShellPath()` 按顺序取第一个**存在**的候选（`lib/gitbash-executor.mjs:83-117`）：
 
 1. 配置里的 `shellPath`（显式指定，优先级最高）；
 2. 环境变量 `GIT_BASH`；
@@ -228,7 +229,7 @@ order: 6
 
 ### 路径翻译的边界
 
-`toWindowsPath()` 只做一件事：把 MSYS 的单字母盘符路径转成 Windows 路径（`gitbash-executor.mjs:54-64`）。
+`toWindowsPath()` 只做一件事：把 MSYS 的单字母盘符路径转成 Windows 路径（`lib/gitbash-executor.mjs:54-64`）。
 边界由单元测试逐条钉住（`test/gitbash-executor.test.mjs:23-45`）：
 
 | 输入 | 输出 | 为什么 |
@@ -239,7 +240,7 @@ order: 6
 | `D:\foo`、`D:/foo`、`\\server\share\x` | 原样通过 | 已经是 Windows / UNC 形态 |
 | `foo/bar`、`''`、`undefined` | 原样通过 | 相对路径与空值不动 |
 
-非 Windows 平台这个函数直接返回原值（`gitbash-executor.mjs:55`），整个 `gitbash-shell` 组也被
+非 Windows 平台这个函数直接返回原值（`lib/gitbash-executor.mjs:55`），整个 `gitbash-shell` 组也被
 `process.platform !== 'win32'` 禁用 —— 所以这是**一个 Windows 专用插件**，不要指望它在 macOS / Linux 上做任何事。
 
 ---
@@ -247,7 +248,7 @@ order: 6
 <a id="config"></a>
 ## 配置
 
-**预设配置**（`agent-presets/minimal-gitbash/agent.cordis.yml` 的 `gitbash-executor`）：
+**预设配置**（`lib/index.js` 里 `gitbash-executor` 那一行的 `config`）：
 
 | 字段 | 默认 | 说明 |
 | --- | --- | --- |
@@ -260,15 +261,10 @@ order: 6
 | `graceMs` | `3000` | 终止进程的 SIGTERM→SIGKILL 宽限 |
 
 数值字段必须是**正的有限数**，且三个时间字段不得大于 Node 的定时器上限 `2147483647`；
-违反会在装配时抛 `TypeError`（`gitbash-executor.mjs:119-134`，测试 `:128-137`）。
+违反会在装配时抛 `TypeError`（`lib/gitbash-executor.mjs:119-134`，测试 `test/gitbash-executor.test.mjs`）。
 
-**插件配置**（`cordis.patch.yml` 插入的那一行）：
-
-| 字段 | 默认 | 说明 |
-| --- | --- | --- |
-| `force` | `false` | 预设已存在时，是否用包内文件覆盖（用户额外放进去的文件会保留） |
-
-`force: true` 的典型用途见 [已知限制 → 升级路径](#limits-upgrade)。
+**插件配置**：`cordis.patch.yml` 插入的那一行**没有字段可配** —— `0.2.0` 起不再有文件复制，
+自然也没有 `force`。要换默认值就改 `presetDefinition()` 里的常量（那是唯一真源）。
 
 ---
 
@@ -280,13 +276,13 @@ dsh-gitbash-preset/
 ├── package.json                                    # 无任何依赖；dsh.bundle.patch 指向 cordis.patch.yml
 ├── cordis.patch.yml                                # 装配点：insert 一行 dsh-gitbash-preset
 ├── LICENSE                                         # MIT
+├── docs/screenshots/plugin-page.png                # README 用的实拍图
 ├── lib/
-│   └── index.js                                    # 宿主半边（74 行）：启动时把预设复制进用户预设根
-└── agent-presets/minimal-gitbash/                  # 会被整体复制到用户预设根
-    ├── preset.yml                                  # 显示名 / 描述 / order
-    ├── agent.cordis.yml                            # 预设的插件清单（persona + gitbash-shell + filesystem）
-    ├── gitbash-executor.mjs                        # 会话内 shell 服务提供者（347 行）
-    └── test/gitbash-executor.test.mjs              # 10 个用例（纯函数）
+│   ├── index.js                                    # 预设声明：presetDefinition() + agentPresets.register()
+│   └── gitbash-executor.mjs                        # 会话内 shell 服务提供者（347 行，exports["./executor"]）
+└── test/
+    ├── preset-definition.test.mjs                  # 9 个用例（声明结构 / realm / 平台门控 / 模块解析 / 注册与释放）
+    └── gitbash-executor.test.mjs                   # 12 个用例（纯函数）
 ```
 
 ---
@@ -297,40 +293,34 @@ dsh-gitbash-preset/
 <a id="limits-version"></a>
 ### DSH 版本边界（**最重要的一条**）
 
-本插件的安装机制是「把预设文件写进 `${DSH_HOME:-~/.dsh}/.agent-presets/<id>/`」。
-这个目录**在较新的 DSH 上已经没人读了** —— 官方把用户预设换成了 bundle 声明行。原文出处
-（本机安装的 `@deepseek-ai/dsh-agent-preset@0.1.7-rc.2`）：
+`0.2.0` 支持 **DSH ≥ `0.2.2-rc.3`**（`package.json` 的 `engines.dsh`），因为预设必须走**声明行**：
 
-- `skills/editing-cordis-compositions/SKILL.md`：
+- 旧机制是「把预设文件写进 `${DSH_HOME:-~/.dsh}/.agent-presets/<id>/`」，而 DSH 已经把预设换成
+  `@deepseek-ai/dsh-agent-preset` 声明行 —— 那个目录**没有任何代码再读**。原文出处
+  （`@deepseek-ai/dsh-agent-preset` 的 `skills/editing-cordis-compositions/SKILL.md`）：
   > Before declaration rows, a user preset was a directory `$DSH_HOME/.agent-presets/<id>/` holding
   > `preset.yml` … and `agent.cordis.yml` … **Nothing reads that directory any more.**
-- 同包 `README.md`：
-  > Declarations provide **no directory, file-copy or file-delete operations**.
-- 同技能还有一条对本地相对插件名不利的要求：
-  > **Resolve assets from installed packages rather than a preset directory.**
+- 同技能还要求：**Resolve assets from installed packages rather than a preset directory** ——
+  所以执行器改成包内子路径 `@icelily/dsh-gitbash-preset/executor`，不再用 `./gitbash-executor.mjs` 这种相对名。
+- 当前运行时的 `agentPresets` 服务只有 `register / list / resolve / mount / recompose / acquireScope`，
+  已无 `path` / `trust` / `copy` 这些目录时代的成员。
 
-**可以自己核对的旁证**：在本机 `…\@deepseek-ai\dsh\node_modules\@deepseek-ai` 目录下搜
-`.agent-presets`、`agent.cordis.yml`、`preset.yml`，**命中的只有上面这段技能文本**，
-没有任何 loader 代码读它；现在的预设是 `dsh-web-app/presets/<id>.patch.yml` 里的声明行（roster 行 id `preset-<id>`）。
+**结论**：`0.2.0` 在 `0.2.2-rc.3` 及更新的 DSH 上按声明行工作；`0.1.x` 的目录模型已经不存在，
+所以旧版本不再被支持。装完若在选择器里看不到「极简模式 (Git Bash)」，先确认 DSH 版本与
+插件页里 `dsh-gitbash-preset` 这一行的激活状态。
 
+<a id="limits-upgrade"></a>
+### 从 0.1.x 升级
+
+- **旧目录可以直接删**：`${DSH_HOME:-~/.dsh}/.agent-presets/minimal-gitbash/` 已经不被读取；
+  插件启动时会检测到它并在日志里提醒一次（`lib/index.js:127-140`）。删掉后预设仍由声明行提供。
+- **不再需要 `force: true`**：`0.2.0` 没有文件复制，自然没有覆盖开关。升级后重启 DSH 即生效。
+- **0.1.3 修过一次 persona 字段**：`dsh-persona` 只认 `prefix`，旧的 `text` 会让整个预设挂载失败并报
+  `$.prefix missing required value`。`0.2.0` 的声明里用的是 `prefix`（见 `lib/index.js:47-56`），
+  并有测试钉住这一点。
 **结论**：在 DSH `0.1.7-rc.2` 上，安装器**会正常执行**（文件确实写到位了），
 但**不会出现可选的预设卡片**。旧版本上是否可用，**本机未验证**。
 如果你正是遇到「装完在设置里找不到极简模式 (Git Bash)」，原因就在这里。
-
-迁移方向（**尚未实施**）：把预设改写成 bundle 声明行，并让 `gitbash-executor.mjs` 从**已安装的包**里解析，
-而不是当预设目录里的相对文件。这件事需要动源码，本次只改 README，未处理。
-
-<a id="limits-upgrade"></a>
-### 升级路径（对能用的版本）
-
-安装器对已存在的预设默认 **no-op**。`0.1.3` 之前的版本装出的预设是坏的（用了 `dsh-persona` 旧的
-`text` 字段，装配会报 `$.prefix missing required value`）。升级插件后要**显式**让它覆盖：
-
-- 在插件行配置 `force: true`，或
-- 删掉 `~/.dsh/.agent-presets/minimal-gitbash/` 再重启。
-
-（`0.1.3` 起改用 `prefix`；本机核对 `@deepseek-ai/dsh-persona@0.1.7-rc.2` 的 schema 确实是
-`prefix` 必填、`complete` 默认 `false`、`includeRuntimeContext` 默认 `true`，与预设写法一致。）
 
 ### 其它
 
@@ -348,7 +338,7 @@ dsh-gitbash-preset/
   两者都能接受 `D:/...` 这种正斜杠形式 —— 拿不准时用这个写法。`toWindowsPath` 只转单字母盘符形，
   `/usr/bin` 这类 MSYS 根路径不会被误转。
 - **探测链里有一条作者本机遗留的写死路径** `D:\applications\Git\bin\bash.exe`
-  （`gitbash-executor.mjs:89`）。对别的机器通常只是无效候选，无害；但它是本机痕迹，未擅自改动源码。
+  （`lib/gitbash-executor.mjs:89`）。对别的机器通常只是无效候选，无害；但它是本机痕迹，未擅自改动源码。
 - **无卸载命令记录**。仓库里只有安装命令，没有对应的移除命令，所以这里也不写。
 
 ---
@@ -356,21 +346,34 @@ dsh-gitbash-preset/
 <a id="dev"></a>
 ## 开发
 
-零依赖、零构建：`lib/index.js` 与 `agent-presets/` 都是入库的手写文件，改完直接跑。
+零依赖、零构建：`lib/` 与 `test/` 都是入库的手写文件，改完直接跑。
 
 ```bash
-npm run check   # 三个文件的语法检查（插件 / 执行器 / 测试）
-npm run test    # 单元测试：10 个用例（路径转换 / 探测优先级 / WSL 启动器防御 / 配置校验）
+npm run check   # 四个文件的语法检查（声明 / 执行器 / 两个测试）
+npm run test    # 21 个用例：12 个执行器纯函数 + 9 个声明结构
 ```
 
-测试只覆盖**纯函数**（`toWindowsPath` / `detectShellPath` / `isWslBashDirectory` / `resolveConfig`），
-不碰 `ctx`、不真的 spawn —— 真实的 spawn 路径要在活的 DSH 会话里验证（测试文件头注释原话）。
+测试覆盖两类东西：
 
-**改预设要注意**：预设是「复制到用户预设根」的一次性动作，改了包内文件后，已经装过的机器
-**不会自动更新**（默认 no-op）。本地迭代要么配 `force: true`，要么先删掉已装目录。
+- **执行器纯函数**（`toWindowsPath` / `detectShellPath` / `isWslBashDirectory` / `resolveConfig`）——
+  不碰 `ctx`、不真的 spawn；真实的 spawn 路径要在活的 DSH 会话里验证。
+- **预设声明**（`test/preset-definition.test.mjs`）—— 行名、`isolate` realm、平台门控、
+  `cwd` 取值、执行器子路径是否由本包 `exports` 提供，以及 `apply()` 只注册一次并在 effect 释放时注销。
+  这些正是把声明写错时最先坏掉的地方，且都不需要挂载就能断言。
 
-> 想在本地边改边试，也可以不装插件，直接把 `agent-presets/minimal-gitbash/` 复制到
-> `~/.dsh/.agent-presets/` —— 但这条捷径同样受 [DSH 版本边界](#limits-version) 影响。
+**改预设不用重装**：声明在每次 Host 启动时由插件行重新注册，改完 `lib/index.js` 重启 DSH 即可。
+已开着的会话保留它启动时的那个修订版本，新行为要在新会话里验证。
+
+**想验证真的能挂上**（这是唯一能替代推断的一步）：
+
+```bash
+dsh plugin --profile <profile> add <包目录的绝对路径>   # 装进一个 profile
+# 重启该 profile，新建会话，看选择器里有没有「极简模式 (Git Bash)」
+# 选它 → 沙箱切「完全访问」→ 让模型跑一条 echo：应走 Git Bash
+```
+
+`npm run test` 只证明声明结构与模块解析；**「挂载成功 + bash 真的走 MSYS」必须在活的会话里看**，
+两者不能互相代替。
 
 ---
 

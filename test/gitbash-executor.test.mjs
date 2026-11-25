@@ -1,8 +1,8 @@
 /**
- * Unit tests for gitbash-executor.mjs pure functions.
+ * Unit tests for lib/gitbash-executor.mjs pure functions.
  *
- * Run from the preset directory:
- *   node --test test/
+ * Run from the package root:
+ *   npm test
  *
  * Only pure functions are tested here (no ctx, no real spawn); the real
  * spawn path is verified end-to-end in a live DSH session.
@@ -16,7 +16,7 @@ import {
   detectShellPath,
   isWslBashDirectory,
   resolveConfig,
-} from '../gitbash-executor.mjs'
+} from '../lib/gitbash-executor.mjs'
 
 // ── toWindowsPath ──────────────────────────────────────────────────────────
 

@@ -1,20 +1,20 @@
 {
   "name": "@icelily/dsh-gitbash-preset",
-  "version": "0.1.3",
-  "description": "DeepSeek Harness plugin: installs the 'minimal-gitbash' agent preset — the Windows variant of the shipped minimal preset that routes the bash tool through Git for Windows bash (MSYS), with automatic shell discovery and sandbox-aware gating.",
+  "version": "0.2.0",
+  "description": "DeepSeek Harness plugin: declares the 'minimal-gitbash' agent preset — the Windows variant of the shipped minimal preset that routes the bash tool through Git for Windows bash (MSYS), with automatic shell discovery and sandbox-aware gating.",
   "type": "module",
   "main": "lib/index.js",
   "exports": {
     ".": {
       "default": "./lib/index.js"
     },
+    "./executor": "./lib/gitbash-executor.mjs",
     "./cordis.patch.yml": "./cordis.patch.yml",
     "./package.json": "./package.json"
   },
   "files": [
     "lib",
     "cordis.patch.yml",
-    "agent-presets",
     "README.md",
     "LICENSE"
   ],
@@ -24,8 +24,8 @@
     }
   },
   "scripts": {
-    "check": "node --check lib/index.js && node --check agent-presets/minimal-gitbash/gitbash-executor.mjs && node --check agent-presets/minimal-gitbash/test/gitbash-executor.test.mjs",
-    "test": "node --test agent-presets/minimal-gitbash/test/gitbash-executor.test.mjs"
+    "check": "node --check lib/index.js && node --check lib/gitbash-executor.mjs && node --check test/gitbash-executor.test.mjs && node --check test/preset-definition.test.mjs",
+    "test": "node --test \"test/*.test.mjs\""
   },
   "keywords": [
     "deepseek-harness",
@@ -40,7 +40,12 @@
   ],
   "license": "MIT",
   "author": "icelily",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/liceses/dsh-gitbash-preset.git"
+  },
   "engines": {
-    "node": ">=20"
+    "node": ">=20",
+    "dsh": ">=0.2.2-rc.3"
   }
 }

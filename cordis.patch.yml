@@ -1,13 +1,13 @@
-# dsh-gitbash-preset bundle patch: inserts the installer row into the web
-# profile roster. Applied as a profile bundle layer (the `dsh.bundle.patch`
-# manifest field); activate with:
+# dsh-gitbash-preset bundle patch: inserts this plugin's own row into the
+# profile composition. Applied as a profile bundle layer (the
+# `dsh.bundle.patch` manifest field); activate with:
 #
-#   dsh plugin --profile web add @icelily/dsh-gitbash-preset
+#   dsh plugin --profile <profile> add @icelily/dsh-gitbash-preset
 #
-# The row's node half copies the packaged `minimal-gitbash` agent preset into
-# the user preset root (${DSH_HOME:-~/.dsh}/.agent-presets) on boot, unless it
-# is already installed. Pass `force: true` in the row config to overwrite the
-# preset files.
+# The row's `apply` declares the `minimal-gitbash` agent preset through the
+# install's own preset registry (`ctx.agentPresets.register`). A preset is no
+# longer a directory under ${DSH_HOME}/.agent-presets — nothing reads that any
+# more — so there is no file copying and no `force` option to configure.
 - insert:
     - id: dsh-gitbash-preset
       name: '@icelily/dsh-gitbash-preset'
